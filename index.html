@@ -606,7 +606,7 @@ body::before{display:none;}
 .treino-stat .num,.foco-big{font-family:var(--d);font-stretch:75%;}
 .dash-greeting{font:800 28px var(--d);font-stretch:80%;letter-spacing:-0.02em;}
 .login-box{border-radius:46px 46px 46px 14px;background:radial-gradient(130% 120% at 0 0,rgba(79,227,154,0.12),transparent 55%),linear-gradient(165deg,#111b22,#0a1217);box-shadow:0 44px 70px -26px #000,0 0 80px -24px rgba(34,197,94,0.35);}
-@media (max-width:760px){.bar{padding:10px 12px;}.bar{flex-wrap:nowrap;}.bar .date-badge,.bar .header-sub,.bar .sync-badge,.bar .session-badge{display:none !important;}.logo{width:40px;height:40px;}.header-title{font-size:14px;}.nums{gap:2px;}.orb b{font-size:76px;}}
+@media (max-width:760px){.bar{padding:10px 12px;}.hero{min-height:max(100svh,790px);}.bar{flex-wrap:nowrap;}.bar .header-right{width:auto;flex:none;margin-left:auto;gap:4px;}.bar .header-left{flex:1;min-width:0;}.main-grid.page{grid-template-columns:minmax(0,1fr);padding:92px 14px 130px;}.main-grid.page>*,.tab-content{min-width:0;}.pessoal-subtabs{flex-wrap:wrap;overflow:visible;}.bar .date-badge,.bar .header-sub,.bar .sync-badge,.bar .session-badge{display:none !important;}.logo{width:40px;height:40px;}.header-title{font-size:14px;}.nums{gap:2px;}.orb b{font-size:76px;}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none !important;transition:none !important;}.rv{opacity:1;transform:none;}.tick{transform:none;}}</style>
 </head>
 <body>
@@ -913,7 +913,7 @@ async function renderHome(){
     '<section class="rv"><h2>Notícias<em>do seu mundo</em></h2>'+
       '<div id="home-news"><div class="home-widget-title" style="display:none"></div><div class="home-widget-body">Carregando...</div></div>'+
     '</section>'+
-    '<section class="rv"><h2>Ritmo<em>real, sem meta inventada</em></h2>'+
+    '<section class="rv"><h2>Ritmo<em>dados reais</em></h2>'+
       '<div class="orbs" id="home-orbs"><div class="orb"><i></i><div><b>–</b><span>carregando</span></div></div></div>'+
     '</section>'+
     '<div class="ft">MIA · dados do seu Supabase · clima Open-Meteo</div>';
