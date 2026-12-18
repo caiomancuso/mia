@@ -2,7 +2,15 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#05090c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="MIA">
 <title>MIA — Assistente Pessoal</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
@@ -607,7 +615,14 @@ body::before{display:none;}
 .dash-greeting{font:800 28px var(--d);font-stretch:80%;letter-spacing:-0.02em;}
 .login-box{border-radius:46px 46px 46px 14px;background:radial-gradient(130% 120% at 0 0,rgba(79,227,154,0.12),transparent 55%),linear-gradient(165deg,#111b22,#0a1217);box-shadow:0 44px 70px -26px #000,0 0 80px -24px rgba(34,197,94,0.35);}
 @media (max-width:760px){.bar{padding:10px 12px;}.hero{min-height:max(100svh,790px);}.bar{flex-wrap:nowrap;}.bar .header-right{width:auto;flex:none;margin-left:auto;gap:4px;}.bar .header-left{flex:1;min-width:0;}.main-grid.page{grid-template-columns:minmax(0,1fr);padding:92px 14px 130px;}.main-grid.page>*,.tab-content{min-width:0;}.pessoal-subtabs{flex-wrap:wrap;overflow:visible;}.bar .date-badge,.bar .header-sub,.bar .sync-badge,.bar .session-badge{display:none !important;}.logo{width:40px;height:40px;}.header-title{font-size:14px;}.nums{gap:2px;}.orb b{font-size:76px;}}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none !important;transition:none !important;}.rv{opacity:1;transform:none;}.tick{transform:none;}}</style>
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none !important;transition:none !important;}.rv{opacity:1;transform:none;}.tick{transform:none;}}
+/* ── app instalado ── */
+.bar{padding-top:calc(12px + env(safe-area-inset-top));}
+.install-btn{background:linear-gradient(135deg,#59ee9f,#16a34a) !important;color:#03130a !important;font-weight:700;}
+html,body{overscroll-behavior-y:none;}
+@media (max-width:760px){.bar .header-left>*{min-width:0;}.header-title{overflow:hidden;text-overflow:ellipsis;}}
+@media (display-mode:standalone){.install-btn{display:none !important;}body{-webkit-tap-highlight-color:transparent;}}
+</style>
 </head>
 <body>
 <div class="toast-container" id="toasts"></div>
@@ -655,7 +670,7 @@ body::before{display:none;}
       <div class="date-badge" id="date-badge">—</div>
       <div class="date-badge" id="clock-badge" style="font-family:'DM Mono',monospace;min-width:76px;text-align:center;">--:--:--</div>
       <div class="sync-badge" id="sync-badge">⟳ conectando</div>
-      <span class="session-badge" id="session-badge" style="display:none;"></span><button class="notif-btn" onclick="requestNotifPermission()" title="Ativar notificações">🔔<span class="notif-dot" id="notif-dot"></span></button><button class="logout-btn" id="logout-btn" style="display:none;" onclick="fazerLogout()">Sair</button>
+      <span class="session-badge" id="session-badge" style="display:none;"></span><button class="logout-btn install-btn" id="install-btn" onclick="miaInstall()" style="display:none;">Instalar</button><button class="notif-btn" onclick="requestNotifPermission()" title="Ativar notificações">🔔<span class="notif-dot" id="notif-dot"></span></button><button class="logout-btn" id="logout-btn" style="display:none;" onclick="fazerLogout()">Sair</button>
     </div>
   </div>
 
@@ -4173,6 +4188,25 @@ document.addEventListener('keydown',function(e){
 
 /* barra translúcida ao rolar */
 (function(){var b=document.getElementById("app-bar");if(!b)return;function f(){b.classList.toggle("solid",window.scrollY>40);}window.addEventListener("scroll",f,{passive:true});f();})();
+</script>
+<script>
+/* ── App instalável (PWA) ── */
+(function(){
+  if('serviceWorker' in navigator){
+    window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});
+  }
+  var deferred=null,btn=document.getElementById('install-btn');
+  var standalone=(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true;
+  var ios=/iphone|ipad|ipod/i.test(navigator.userAgent);
+  window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();deferred=e;if(btn&&!standalone)btn.style.display='';});
+  window.addEventListener('appinstalled',function(){deferred=null;if(btn)btn.style.display='none';});
+  if(ios&&!standalone&&btn)btn.style.display='';
+  window.miaInstall=function(){
+    if(deferred){deferred.prompt();deferred.userChoice.then(function(){deferred=null;if(btn)btn.style.display='none';});return;}
+    var msg=ios?'No Safari: toque em Compartilhar e depois em "Adicionar à Tela de Início".':'No menu do navegador, toque em "Instalar app" ou "Adicionar à tela inicial".';
+    if(typeof showToast==='function')showToast(msg,'info');else alert(msg);
+  };
+})();
 </script>
 </body>
 </html>
