@@ -721,6 +721,27 @@ body::before{display:none;}
 .at-bodywrap.on3d .at-ctl{display:flex;}.at-bodywrap.on3d .at-dica{display:block;}
 .at-bodywrap.on3d{border-radius:60px 40px 60px 40px;}
 
+.at-sd{color:var(--text3) !important;font-weight:500 !important;font-style:italic;}
+.at-t.subindo{color:var(--mint);}.at-t.caindo{color:#ffb3bb;}
+.at-peso{width:100%;height:auto;display:block;}
+.at-peso text{font:500 10px 'JetBrains Mono',monospace;fill:#7a8f87;}
+.at-peso .g{stroke:rgba(255,255,255,0.07);stroke-width:1;}
+.at-peso .meta{stroke:var(--cyan);stroke-width:1.2;stroke-dasharray:5 5;}
+.at-peso .mt{fill:var(--cyan);}
+.at-peso polyline{fill:none;stroke:var(--mint);stroke-width:2.4;stroke-linejoin:round;}
+.at-peso circle{fill:#eef6f1;stroke:#0a1217;stroke-width:1.5;}
+.at-peso circle.est{fill:#0a1217;stroke:#eef6f1;stroke-width:2;}
+.at-obj{padding:24px 26px;border-radius:90px 30px 90px 30px;background:radial-gradient(120% 130% at 100% 0,#14566e,#07151c 72%);box-shadow:0 34px 60px -34px #000,inset 0 1px 0 rgba(255,255,255,0.1);margin-bottom:14px;}
+.at-obj small{display:block;font:500 10.5px 'JetBrains Mono',monospace;letter-spacing:.2em;color:rgba(255,255,255,0.7);margin-bottom:8px;}
+.at-obj p{font:600 clamp(17px,2.6vw,22px)/1.35 var(--d);font-stretch:88%;color:var(--ink);max-width:46ch;}
+.at-obj b{color:var(--mint);}
+.at-ul{margin:0 0 0 18px;font-size:13px;line-height:1.55;color:var(--text2);}
+.at-ul li{margin-bottom:8px;}
+.at-ul.al li::marker{color:var(--amber);}
+.at-rec{margin-top:14px;padding:14px 16px;border-radius:20px 20px 20px 6px;background:rgba(79,227,154,0.1);box-shadow:inset 0 0 0 1px rgba(79,227,154,0.35);}
+.at-rec small{margin-bottom:6px;}
+.at-rec p{font-size:14px;line-height:1.5;color:var(--ink);}
+
 /* ── app instalado ── */
 .bar{padding-top:calc(12px + env(safe-area-inset-top));}
 .install-btn{background:linear-gradient(135deg,#59ee9f,#16a34a) !important;color:#03130a !important;font-weight:700;}
@@ -4530,7 +4551,76 @@ document.addEventListener('keydown',function(e){
         '<div class="at-card at-wide"><small>CALENDÁRIO DE TREINOS</small><div class="at-scroll"><svg class="at-heat" viewBox="0 0 '+(cols*13)+' 106" style="width:'+(cols*13*1.5)+'px;max-width:none">'+mes+cel+'</svg></div><p class="at-note">Cor = modalidade da sessão do dia. Passe o dedo ou o mouse para ver a data.</p></div>';
     }
     out+='<div class="at-sec"><h3 class="at-h">Volume e consistência<em>'+esc(rotuloPeriodo())+'</em></h3>'+filtros+vol+'</div>';
-    out+='<p class="at-note at-foot">Somente leitura: este painel não grava, edita nem apaga nada. Próxima fase: desempenho por modalidade e Rumo a 2027.</p>';
+
+    /* 5 · desempenho por modalidade (período do filtro) */
+    var iniP=inicioPeriodo(), noPer=D.sess.filter(function(s){return dt(s.data)>=iniP&&dt(s.data)<=h;}), semP=Math.max(1,Math.round(((h-iniP)/864e5+1)/7));
+    function conta(tipo,de,ate){return D.sess.filter(function(s){var n=diasDesde(s.data);return s.tipo===tipo&&n>=de&&n<=ate;}).length;}
+    var blocos=Object.keys(MODS).map(function(k){
+      var l=noPer.filter(function(s){return s.tipo===k;}), todasK=D.sess.filter(function(s){return s.tipo===k;});
+      if(!todasK.length)return '<div class="at-card"><small style="color:'+MODS[k].c+'">'+esc(MODS[k].n.toUpperCase())+'</small><p class="at-note">Sem sessão registrada.</p></div>';
+      var ult=todasK[todasK.length-1], a=conta(k,0,27), b=conta(k,28,55), tend=a-b>=2?['subindo','↑']:b-a>=2?['caindo','↓']:['estável','→'];
+      var cs=l.map(function(s){return num(s.cansaco);}).filter(function(v){return v!==null;}), cm=cs.length?(cs.reduce(function(x,y){return x+y;},0)/cs.length):null;
+      return '<div class="at-card"><small style="color:'+MODS[k].c+'">'+esc(MODS[k].n.toUpperCase())+'</small><div class="at-big">'+l.length+'<em>'+(l.length===1?'sessão':'sessões')+'</em></div>'+
+        '<div class="at-rows"><div><span>Frequência</span><b>'+(l.length/semP).toFixed(1).replace('.',',')+' por semana</b></div>'+
+        '<div><span>Duração média</span><b class="at-sd">sem dados</b></div>'+
+        '<div><span>Cansaço médio</span><b>'+(cm===null?'<span class="at-sd">sem dados</span>':cm.toFixed(1).replace('.',',')+'/10 ('+cs.length+' de '+l.length+')')+'</b></div>'+
+        '<div><span>Última sessão</span><b>'+fmt(ult.data)+' · '+ha(diasDesde(ult.data))+'</b></div>'+
+        '<div><span>Tendência</span><b class="at-t '+tend[0]+'">'+tend[1]+' '+tend[0]+'</b></div></div>'+
+        '<p class="at-note">Tendência: '+a+' nos últimos 28 dias contra '+b+' nos 28 anteriores (sessões).</p></div>';
+    }).join('');
+    var graf='';
+    if(D.pes.length>=2){
+      var Wg=640,Hg=200,pv=D.pes.map(function(p){return num(p.valor);}),lo=Math.floor(Math.min.apply(null,pv.concat([META_PESO]))-1),hi=Math.ceil(Math.max.apply(null,pv)+1);
+      var g0=dt(D.pes[0].data).getTime(),g1=Math.max(dt(D.pes[D.pes.length-1].data).getTime(),g0+1);
+      var X=function(p){return 44+(Wg-64)*(dt(p.data).getTime()-g0)/(g1-g0);},Y=function(v){return 16+(Hg-46)*(1-(v-lo)/(hi-lo));};
+      var grade='';for(var gv=lo;gv<=hi;gv+=Math.max(1,Math.round((hi-lo)/4)))grade+='<line x1="44" x2="'+(Wg-12)+'" y1="'+Y(gv).toFixed(1)+'" y2="'+Y(gv).toFixed(1)+'" class="g"/><text x="38" y="'+(Y(gv)+3).toFixed(1)+'" text-anchor="end">'+gv+'</text>';
+      graf='<div class="at-card at-wide"><small>PESO AO LONGO DO TEMPO · '+D.pes.length+' PESAGENS</small><div class="at-scroll"><svg class="at-peso" viewBox="0 0 '+Wg+' '+Hg+'" style="min-width:420px">'+grade+
+        '<line x1="44" x2="'+(Wg-12)+'" y1="'+Y(META_PESO).toFixed(1)+'" y2="'+Y(META_PESO).toFixed(1)+'" class="meta"/><text x="'+(Wg-12)+'" y="'+(Y(META_PESO)-5).toFixed(1)+'" text-anchor="end" class="mt">meta '+META_PESO+' kg</text>'+
+        '<polyline points="'+D.pes.map(function(p){return X(p).toFixed(1)+','+Y(num(p.valor)).toFixed(1);}).join(' ')+'"/>'+
+        D.pes.map(function(p,i){var est=/estimad/i.test(String(p.momento||''));return '<circle cx="'+X(p).toFixed(1)+'" cy="'+Y(num(p.valor)).toFixed(1)+'" r="4" class="'+(est?'est':'')+'"><title>'+fmt(p.data)+': '+num(p.valor).toFixed(1).replace('.',',')+' kg'+(est?' (estimado por você)':'')+'</title></circle>'+((i===0||i===D.pes.length-1)?'<text x="'+X(p).toFixed(1)+'" y="'+(Hg-8)+'" text-anchor="'+(i===0?'start':'end')+'">'+fmt(p.data)+'</text>':'');}).join('')+'</svg></div>'+
+        '<p class="at-note">Ponto vazado = pesagem que você marcou como estimada. Horários de pesagem variam, então diferenças pequenas não significam nada.</p></div>';
+    }else graf='<div class="at-card at-wide"><small>PESO AO LONGO DO TEMPO</small><p class="at-note">Precisa de pelo menos duas pesagens para desenhar a linha.</p></div>';
+    out+='<div class="at-sec"><h3 class="at-h">Desempenho por modalidade<em>'+esc(rotuloPeriodo())+'</em></h3><div class="at-grid">'+blocos+'</div>'+graf+
+      '<p class="at-note">Nutrição não aparece aqui: os registros são texto livre, sem calorias nem proteína, então não há número confiável para mostrar.</p></div>';
+
+    /* 7 · rumo a 2027 */
+    var u28=D.sess.filter(function(s){var n=diasDesde(s.data);return n>=0&&n<=27;}).length, a28=D.sess.filter(function(s){var n=diasDesde(s.data);return n>=28&&n<=55;}).length;
+    var alertas=[],ins=[],rec='';
+    if(!ultC)alertas.push('Nenhum check-in registrado.');else if(diasDesde(ultC.data)>7)alertas.push('Check-in parado há '+diasDesde(ultC.data)+' dias (último em '+fmt(ultC.data)+'). A prontidão do painel está cega.');
+    if(!ultP)alertas.push('Nenhuma pesagem registrada.');else if(diasDesde(ultP.data)>14)alertas.push('Peso sem atualizar há '+diasDesde(ultP.data)+' dias. Sem pesagem não dá para acompanhar a meta de '+META_PESO+' kg.');
+    if(ultS&&diasDesde(ultS.data)>10)alertas.push('Nenhuma sessão registrada há '+diasDesde(ultS.data)+' dias. Ou você parou, ou parou de registrar.');
+    if(a28-u28>=3)alertas.push('Frequência caiu: '+u28+' sessões nos últimos 28 dias contra '+a28+' nos 28 anteriores.');
+    var fad=Object.keys(GRUPOS).filter(function(k){return F.g[k].nivel===2;});
+    if(fad.length)alertas.push('Fadiga estimada alta em: '+fad.map(function(k){return GRUPOS[k].toLowerCase();}).join(', ')+'.');
+    var dores=Object.keys(GRUPOS).filter(function(k){return F.g[k].dor.length;});
+    if(dores.length)alertas.push('Dor relatada nos últimos 14 dias em: '+dores.map(function(k){return GRUPOS[k].toLowerCase();}).join(', ')+'.');
+    var ritmo=null;
+    if(D.pes.length>=2){var pA=D.pes[0],pB=D.pes[D.pes.length-1],nd=Math.max(1,Math.round((dt(pB.data)-dt(pA.data))/864e5)),dk=num(pB.valor)-num(pA.valor);ritmo=dk/(nd/7);
+      ins.push('Peso: de '+num(pA.valor).toFixed(1).replace('.',',')+' kg ('+fmt(pA.data)+') para '+num(pB.valor).toFixed(1).replace('.',',')+' kg ('+fmt(pB.data)+'), '+sinal(dk)+' kg em '+nd+' dias, com '+D.pes.length+' pesagens.');
+      if(ritmo<-0.8)alertas.push('Ritmo de perda de '+Math.abs(ritmo).toFixed(1).replace('.',',')+' kg por semana no período pesado. Seu objetivo é perder sem perder força: vale conferir desempenho e energia.');}
+    if(D.sess.length){var s8={},lim8=segunda(h);lim8.setDate(lim8.getDate()-49);D.sess.forEach(function(s){var d0=dt(s.data);if(d0>=lim8&&d0<=h)s8[iso(segunda(d0))]=1;});
+      ins.push('Consistência: você treinou em '+Object.keys(s8).length+' das últimas 8 semanas, com '+u28+' sessões nos últimos 28 dias ('+(u28/4).toFixed(1).replace('.',',')+' por semana, contra '+planSem+' da rotina).');
+      var d90=D.sess.filter(function(s){var n=diasDesde(s.data);return n>=0&&n<90;}),jj=d90.filter(function(s){return s.tipo==='jiujitsu';}).length,bo=d90.filter(function(s){return s.tipo==='futsal'||s.tipo==='futebol';}).length;
+      if(d90.length)ins.push('Equilíbrio: em 90 dias foram '+jj+' sessões de jiu-jitsu e '+bo+' de futebol e futsal, de '+d90.length+' no total. Academia: '+d90.filter(function(s){return s.tipo==='academia';}).length+'.');}
+    if(ultC&&diasDesde(ultC.data)>7||!ultC)rec='Faça o check-in antes do próximo treino. Leva menos de um minuto e devolve a leitura de prontidão.';
+    else if(!ultP||diasDesde(ultP.data)>14)rec='Pese-se esta semana, de manhã e em jejum, para a linha do peso voltar a valer.';
+    else if(fad.length)rec='Dê folga ou só mobilidade para '+GRUPOS[fad[0]].toLowerCase()+' antes da próxima sessão forte.';
+    else if(a28-u28>=3)rec='Retome a rotina: garanta as '+planSem+' sessões desta semana antes de pensar em intensidade.';
+    else rec='Mantenha a rotina desta semana e registre a duração das sessões, que hoje é o dado que mais falta.';
+    var pAtual=ultP?num(ultP.valor):null;
+    out+='<div class="at-sec"><h3 class="at-h">Rumo a 2027<em>sem data definida, então sem contagem regressiva</em></h3>'+
+      '<div class="at-obj"><small>OBJETIVO</small><p>Chegar a <b>'+META_PESO+' kg</b> sem perder força e qualidade, e melhorar o físico, o fôlego e o desempenho no futebol e no jiu-jitsu.</p></div>'+
+      '<div class="at-grid">'+
+        '<div class="at-card"><small>PESO</small>'+(pAtual===null?'<div class="at-big vazio">sem dados</div>':'<div class="at-big">'+(pAtual<=META_PESO?'0':(pAtual-META_PESO).toFixed(1).replace('.',','))+'<em>kg até a meta</em></div><p class="at-note">'+(ritmo===null?'Uma pesagem só: sem ritmo calculável.':'Ritmo no período pesado: '+sinal(ritmo)+' kg por semana.')+'</p>')+'</div>'+
+        '<div class="at-card"><small>CONSISTÊNCIA · 28 DIAS</small><div class="at-big">'+(u28/4).toFixed(1).replace('.',',')+'<em>por semana</em></div><p class="at-note">Rotina do app pede '+planSem+'. Antes: '+(a28/4).toFixed(1).replace('.',',')+' por semana.</p></div>'+
+        '<div class="at-card"><small>FÔLEGO</small><div class="at-big vazio">sem dados</div><p class="at-note">Não há registro de cardio nem de teste de fôlego. Sem medir, não dá para dizer se melhorou.</p></div>'+
+        '<div class="at-card"><small>FORÇA</small><div class="at-big vazio">sem dados</div><p class="at-note">A academia não registra cargas. "Sem perder força" hoje não tem como ser verificado.</p></div>'+
+      '</div>'+
+      '<div class="at-grid at-two"><div class="at-card"><small>ALERTAS</small>'+(alertas.length?'<ul class="at-ul al">'+alertas.map(function(a){return '<li>'+esc(a)+'</li>';}).join('')+'</ul>':'<p class="at-note">Nenhum alerta com os dados atuais.</p>')+'</div>'+
+        '<div class="at-card"><small>O QUE OS NÚMEROS DIZEM</small>'+(ins.length?'<ul class="at-ul">'+ins.map(function(a){return '<li>'+esc(a)+'</li>';}).join('')+'</ul>':'<p class="at-note">Ainda não há dados suficientes.</p>')+
+        '<div class="at-rec"><small>PARA ESTA SEMANA</small><p>'+esc(rec)+'</p></div></div></div>'+
+      '<p class="at-note">Regras fixas sobre os seus registros, sem IA e sem diagnóstico médico.</p></div>';
+    out+='<p class="at-note at-foot">Somente leitura: este painel não grava, edita nem apaga nada.</p>';
     el.innerHTML=out;
     montar3D(F);
   }
