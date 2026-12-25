@@ -619,7 +619,7 @@ body::before{display:none;}
 /* ── app instalado ── */
 .bar{padding-top:calc(12px + env(safe-area-inset-top));}
 .install-btn{background:linear-gradient(135deg,#59ee9f,#16a34a) !important;color:#03130a !important;font-weight:700;}
-html,body{overscroll-behavior-y:none;}
+/* overscroll-behavior no body travava a rolagem por toque: o body vira área de rolagem própria (overflow-x:hidden) e bloqueava o repasse para a página */
 @media (max-width:760px){.bar .header-left>*{min-width:0;}.header-title{overflow:hidden;text-overflow:ellipsis;}}
 @media (display-mode:standalone){.install-btn{display:none !important;}body{-webkit-tap-highlight-color:transparent;}}
 </style>
