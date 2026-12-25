@@ -616,6 +616,16 @@ body::before{display:none;}
 .login-box{border-radius:46px 46px 46px 14px;background:radial-gradient(130% 120% at 0 0,rgba(79,227,154,0.12),transparent 55%),linear-gradient(165deg,#111b22,#0a1217);box-shadow:0 44px 70px -26px #000,0 0 80px -24px rgba(34,197,94,0.35);}
 @media (max-width:760px){.bar{padding:10px 12px;}.hero{min-height:max(100svh,790px);}.bar{flex-wrap:nowrap;}.bar .header-right{width:auto;flex:none;margin-left:auto;gap:4px;}.bar .header-left{flex:1;min-width:0;}.main-grid.page{grid-template-columns:minmax(0,1fr);padding:92px 14px 130px;}.main-grid.page>*,.tab-content{min-width:0;}.pessoal-subtabs{flex-wrap:wrap;overflow:visible;}.bar .date-badge,.bar .header-sub,.bar .sync-badge,.bar .session-badge{display:none !important;}.logo{width:40px;height:40px;}.header-title{font-size:14px;}.nums{gap:2px;}.orb b{font-size:76px;}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none !important;transition:none !important;}.rv{opacity:1;transform:none;}.tick{transform:none;}}
+/* ── registro: grupos e exercícios ── */
+.treino-grupos{display:flex;flex-wrap:wrap;gap:6px;}
+.treino-grupo{display:inline-flex !important;align-items:center;margin:0 !important;cursor:pointer;}
+.treino-grupo input{position:absolute;opacity:0;width:0 !important;height:0;}
+.treino-grupo span{font:600 12px Inter,sans-serif;color:var(--text2);background:rgba(255,255,255,0.07);border-radius:99px;padding:7px 13px;transition:background .15s,color .15s;}
+.treino-grupo input:checked+span{background:var(--ink);color:#06100b;}
+.treino-grupo input:focus-visible+span{outline:2px solid var(--mint);outline-offset:2px;}
+.treino-ex-linha{display:grid;grid-template-columns:minmax(0,2.2fr) repeat(3,minmax(0,1fr));gap:6px;margin-bottom:6px;}
+.treino-row>.treino-field{flex:1;min-width:0;}
+
 /* ── Painel do atleta ── */
 #atleta-container{--n0:#2f6f73;--n1:#ffb347;--n2:#ff5d6c;}
 .at-head{margin:6px 0 22px;}
@@ -2410,6 +2420,7 @@ function renderTreino(){
       '<div class="pessoal-card" id="treino-peso-card"></div>' +
       '<div class="pessoal-card" id="treino-nutricao-card"></div>' +
       '<div class="pessoal-card" id="treino-painel-card"></div>' +
+      '<div class="pessoal-card" id="treino-testes-card"></div>' +
       '<div class="pessoal-card full" id="treino-tecnico-card"></div>' +
     '</div>';
   renderTreinoCronogramaCard();
@@ -2418,7 +2429,91 @@ function renderTreino(){
   renderTreinoPesoCard();
   renderTreinoNutricaoCard();
   renderTreinoPainelCard();
+  renderTreinoTestesCard();
   renderModoTecnicoCard();
+}
+
+// ── TESTES DE FÔLEGO ──
+var TREINO_TESTES_API = SUPABASE_URL + '/rest/v1/treino_testes';
+var treinoTestes = null;
+var TREINO_TESTES_TIPOS = {corrida12:{n:'Corrida de 12 minutos',u:'m',dica:'distância em metros'}, km1:{n:'Tempo em 1 km',u:'s',dica:'minutos e segundos'}, outro:{n:'Outro',u:'',dica:'valor'}};
+function fmtTesteValor(t){
+  var v = Number(t.valor);
+  if(t.unidade==='s') return Math.floor(v/60)+'min '+String(Math.round(v%60)).padStart(2,'0')+'s';
+  return String(v).replace('.',',')+(t.unidade?' '+t.unidade:'');
+}
+async function renderTreinoTestesCard(){
+  var card = document.getElementById('treino-testes-card');
+  if(!card) return;
+  var hojeStr = toDateStrLocalTreino(new Date());
+  card.innerHTML =
+    '<div class="pessoal-card-header"><div class="pessoal-card-title">🫁 Teste de fôlego</div></div>' +
+    '<div class="pessoal-card-body">' +
+      '<div class="treino-row">' +
+        '<div class="treino-field"><label>Teste</label><select id="t-tipo" onchange="treinoTesteTrocaTipo()">' +
+          Object.keys(TREINO_TESTES_TIPOS).map(function(k){return '<option value="'+k+'">'+TREINO_TESTES_TIPOS[k].n+'</option>';}).join('')+'</select></div>' +
+        '<div class="treino-field"><label>Data</label><input type="date" id="t-data" value="'+hojeStr+'" max="'+hojeStr+'"></div>' +
+      '</div>' +
+      '<div id="t-valor-box"></div>' +
+      '<div class="treino-field"><label>Observações</label><input type="text" id="t-obs" maxlength="200" placeholder="ex: esteira, rua, calor"></div>' +
+      '<button class="pessoal-add-btn" style="width:100%;padding:9px 0;" id="t-salvar-btn" onclick="salvarTreinoTeste()">Salvar teste</button>' +
+      '<div id="t-resultado"></div>' +
+      '<div style="font-size:11px;color:var(--text3);margin-top:8px;">Repita sempre o mesmo teste, nas mesmas condições, para a comparação valer. Faça só o que você já faz com segurança.</div>' +
+      '<div id="t-historico" style="margin-top:12px;"></div>' +
+    '</div>';
+  treinoTesteTrocaTipo();
+  if(treinoTestes===null){
+    try{ treinoTestes = await dbFetch(TREINO_TESTES_API+'?order=data.desc,created_at.desc&limit=60') || []; }
+    catch(e){ treinoTestes = null; var hb=document.getElementById('t-historico'); if(hb) hb.innerHTML='<div class="treino-empty">Não consegui ler os testes.</div>'; return; }
+  }
+  renderTreinoTestesHistorico();
+}
+function treinoTesteTrocaTipo(){
+  var k = treinoVal('t-tipo') || 'corrida12', box = document.getElementById('t-valor-box');
+  if(!box) return;
+  if(k==='km1') box.innerHTML = '<div class="treino-row"><div class="treino-field"><label>Minutos</label><input type="number" id="t-min" min="0" max="59"></div><div class="treino-field"><label>Segundos</label><input type="number" id="t-seg" min="0" max="59"></div></div>';
+  else if(k==='outro') box.innerHTML = '<div class="treino-row"><div class="treino-field"><label>Nome do teste</label><input type="text" id="t-nome" maxlength="40"></div><div class="treino-field"><label>Valor</label><input type="number" id="t-valor" step="0.1" min="0"></div><div class="treino-field"><label>Unidade</label><input type="text" id="t-unidade" maxlength="10" placeholder="ex: m, bpm"></div></div>';
+  else box.innerHTML = '<div class="treino-field"><label>Distância (metros)</label><input type="number" id="t-valor" min="0" max="6000" step="10"></div>';
+}
+function renderTreinoTestesHistorico(){
+  var box = document.getElementById('t-historico');
+  if(!box || !treinoTestes) return;
+  if(!treinoTestes.length){ box.innerHTML = '<div class="treino-empty">Nenhum teste registrado ainda.</div>'; return; }
+  box.innerHTML = treinoTestes.slice(0,8).map(function(t){
+    return '<div class="treino-list-item" style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">' +
+      '<div><span class="treino-tag">'+String(t.tipo).replace(/</g,'&lt;')+'</span> '+fmtDateTreino(t.data)+' — <b>'+fmtTesteValor(t)+'</b>' +
+      (t.obs?'<div class="meta">'+String(t.obs).replace(/</g,'&lt;')+'</div>':'')+'</div>' +
+      '<button class="treino-delete-btn" onclick="excluirTreinoTeste('+Number(t.id)+')" title="Excluir teste">✕</button></div>';
+  }).join('');
+}
+async function salvarTreinoTeste(){
+  var btn = document.getElementById('t-salvar-btn'), res = document.getElementById('t-resultado');
+  if(btn){ if(btn.disabled) return; }
+  var k = treinoVal('t-tipo'), def = TREINO_TESTES_TIPOS[k], data = treinoVal('t-data') || toDateStrLocalTreino(new Date());
+  var valor, unidade = def.u, nome = def.n;
+  if(k==='km1'){ var mi = parseInt(treinoVal('t-min'),10), se = parseInt(treinoVal('t-seg'),10); valor = (isNaN(mi)?0:mi)*60 + (isNaN(se)?0:se); }
+  else { valor = parseFloat(treinoVal('t-valor')); if(k==='outro'){ nome = (treinoVal('t-nome')||'').trim(); unidade = (treinoVal('t-unidade')||'').trim(); } }
+  var erro = (!nome) ? 'Dê um nome ao teste.' : (isNaN(valor) || valor<=0) ? 'Informe um valor maior que zero.' : (data > toDateStrLocalTreino(new Date())) ? 'A data não pode ser no futuro.' : '';
+  if(erro){ res.innerHTML = '<div class="treino-alerta">'+erro+'</div>'; return; }
+  if(btn) btn.disabled = true;
+  try{
+    var novo = await dbFetch(TREINO_TESTES_API, {method:'POST', body:JSON.stringify({data:data, tipo:nome, valor:valor, unidade:unidade||null, obs:treinoVal('t-obs')||null})});
+    if(novo && novo[0]){ treinoTestes = treinoTestes || []; treinoTestes.unshift(novo[0]); treinoTestes.sort(function(a,b){ return a.data<b.data?1:a.data>b.data?-1:0; }); }
+    if(window.miaAtleta && miaAtleta.invalidar) miaAtleta.invalidar();
+    res.innerHTML = '<div class="treino-sugestao">Teste salvo.</div>';
+    renderTreinoTestesHistorico();
+  }catch(e){ res.innerHTML = '<div class="treino-alerta">Não foi possível salvar. Tente novamente.</div>'; }
+  finally{ if(btn) btn.disabled = false; }
+}
+async function excluirTreinoTeste(id){
+  if(!confirm('Excluir este teste?')) return;
+  try{
+    await dbFetch(TREINO_TESTES_API+'?id=eq.'+id, {method:'DELETE'});
+    treinoTestes = (treinoTestes||[]).filter(function(t){return t.id!==id;});
+    if(window.miaAtleta && miaAtleta.invalidar) miaAtleta.invalidar();
+    renderTreinoTestesHistorico();
+    showToast('Teste excluído','');
+  }catch(e){ showToast('Erro ao excluir','urgente'); }
 }
 
 // ── CRONOGRAMA SEMANAL ──
@@ -2667,6 +2762,52 @@ function toggleReacaoDerrota(){
   if(!sel || !box) return;
   box.style.display = sel.value==='sim' ? 'block' : 'none';
 }
+function toDateStrLocalTreino(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+var TREINO_GRUPOS_ACADEMIA = [['peito','Peito'],['costas','Costas'],['ombros','Ombros'],['biceps','Bíceps'],['triceps','Tríceps'],['antebraco','Antebraço'],['core','Core'],['lombar','Lombar'],['gluteos','Glúteos'],['quadriceps','Quadríceps'],['posterior','Posterior'],['virilha','Adutores'],['panturrilha','Panturrilha']];
+function treinoCamposPorTipo(tipo){
+  if(tipo==='jiujitsu') return treinoCamposJiuJitsu();
+  if(tipo==='academia') return treinoCamposAcademia();
+  if(tipo==='mobilidade') return treinoCamposMobilidade();
+  return treinoCamposBola();
+}
+function treinoGruposHTML(rotulo){
+  return '<div class="treino-field"><label>'+rotulo+'</label><div class="treino-grupos">'+TREINO_GRUPOS_ACADEMIA.map(function(g){
+    return '<label class="treino-grupo"><input type="checkbox" name="r-grupo" value="'+g[0]+'"><span>'+g[1]+'</span></label>';
+  }).join('')+'</div></div>';
+}
+function treinoExercicioLinha(){
+  return '<div class="treino-ex-linha"><input type="text" class="r-ex-nome" placeholder="exercício" maxlength="60">' +
+    '<input type="number" class="r-ex-kg" placeholder="kg" min="0" step="0.5">' +
+    '<input type="number" class="r-ex-series" placeholder="séries" min="1" max="20">' +
+    '<input type="number" class="r-ex-reps" placeholder="reps" min="1" max="100"></div>';
+}
+function treinoAddExercicio(){
+  var box = document.getElementById('r-exercicios');
+  if(box && box.children.length < 15) box.insertAdjacentHTML('beforeend', treinoExercicioLinha());
+}
+function treinoCamposAcademia(){
+  return treinoGruposHTML('Grupos treinados') +
+    '<div class="treino-field"><label>Exercícios de referência (para acompanhar a força; use sempre o mesmo nome)</label>' +
+      '<div id="r-exercicios">'+treinoExercicioLinha()+treinoExercicioLinha()+treinoExercicioLinha()+'</div>' +
+      '<button type="button" class="pessoal-add-btn" style="margin-top:6px;" onclick="treinoAddExercicio()">+ exercício</button></div>';
+}
+function treinoCamposMobilidade(){
+  return treinoGruposHTML('Regiões trabalhadas (opcional)');
+}
+function treinoColetaGrupos(){
+  var marc = Array.prototype.slice.call(document.querySelectorAll('input[name="r-grupo"]:checked')).map(function(i){return i.value;});
+  return marc.length ? marc.join(',') : null;
+}
+function treinoColetaExercicios(){
+  var out = [];
+  Array.prototype.slice.call(document.querySelectorAll('#r-exercicios .treino-ex-linha')).forEach(function(l){
+    var nome = (l.querySelector('.r-ex-nome').value||'').trim();
+    if(!nome) return;
+    var kg = parseFloat(l.querySelector('.r-ex-kg').value), se = parseInt(l.querySelector('.r-ex-series').value,10), re = parseInt(l.querySelector('.r-ex-reps').value,10);
+    out.push({ nome:nome, kg:isNaN(kg)?null:kg, series:isNaN(se)?null:se, reps:isNaN(re)?null:re });
+  });
+  return out.length ? out : null;
+}
 function treinoCamposBola(){
   return '' +
     '<div class="treino-row">' +
@@ -2697,8 +2838,15 @@ function renderTreinoRegistroCard(){
           '<option value="jiujitsu"'+(regNovo.tipo==='jiujitsu'?' selected':'')+'>Jiu-Jitsu</option>' +
           '<option value="futsal"'+(regNovo.tipo==='futsal'?' selected':'')+'>Futsal</option>' +
           '<option value="futebol"'+(regNovo.tipo==='futebol'?' selected':'')+'>Futebol (SERVA)</option>' +
+          '<option value="academia"'+(regNovo.tipo==='academia'?' selected':'')+'>Academia</option>' +
+          '<option value="mobilidade"'+(regNovo.tipo==='mobilidade'?' selected':'')+'>Mobilidade</option>' +
         '</select></div>' +
-      '<div id="r-campos-especificos">'+(regNovo.tipo==='jiujitsu'?treinoCamposJiuJitsu():treinoCamposBola())+'</div>' +
+      '<div class="treino-row">' +
+        '<div class="treino-field"><label>Data da sessão</label><input type="date" id="r-data" value="'+toDateStrLocalTreino(new Date())+'" max="'+toDateStrLocalTreino(new Date())+'"></div>' +
+        '<div class="treino-field"><label>Duração total (min)</label><input type="number" id="r-duracao" min="1" max="600" placeholder="do início ao fim"></div>' +
+      '</div>' +
+      '<div id="r-campos-especificos">'+treinoCamposPorTipo(regNovo.tipo)+'</div>' +
+      '<div class="treino-field"><label>Fôlego na sessão (1 faltou gás cedo — 5 sobrou gás)</label><select id="r-folego"><option value="">—</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></div>' +
       '<div class="treino-row">' +
         '<div class="treino-field"><label>Cansaço (0-10)</label><input type="number" id="r-cansaco" min="0" max="10"></div>' +
         '<div class="treino-field"><label>Dor (0-10)</label><input type="number" id="r-dor" min="0" max="10"></div>' +
@@ -2719,7 +2867,7 @@ function renderTreinoRegistroCard(){
   var tipoSel = card.querySelector('#r-tipo');
   tipoSel.addEventListener('change', function(e){
     regNovo.tipo = e.target.value;
-    document.getElementById('r-campos-especificos').innerHTML = regNovo.tipo==='jiujitsu' ? treinoCamposJiuJitsu() : treinoCamposBola();
+    document.getElementById('r-campos-especificos').innerHTML = treinoCamposPorTipo(regNovo.tipo);
   });
   card.querySelector('#r-salvar-btn').addEventListener('click', salvarTreinoRegistro);
   renderTreinoHistorico();
@@ -2731,8 +2879,13 @@ async function salvarTreinoRegistro(){
   var btn = document.getElementById('r-salvar-btn');
   if(btn){ if(btn.disabled) return; btn.disabled=true; }
   var tipo = regNovo.tipo;
+  var dataSessao = treinoVal('r-data') || toDateStrLocalTreino(new Date());
+  var durSessao = parseInt(treinoVal('r-duracao'),10), folSessao = parseInt(treinoVal('r-folego'),10);
+  var erroCampo = dataSessao > toDateStrLocalTreino(new Date()) ? 'A data não pode ser no futuro.' : (!isNaN(durSessao) && (durSessao < 1 || durSessao > 600)) ? 'Duração deve ficar entre 1 e 600 minutos.' : '';
+  if(erroCampo){ document.getElementById('r-resultado').innerHTML = '<div class="treino-alerta">'+erroCampo+'</div>'; if(btn) btn.disabled=false; return; }
   var body = {
-    tipo: tipo, data: toDateStrTreino(new Date()),
+    tipo: tipo, data: dataSessao,
+    duracao_min: isNaN(durSessao) ? null : durSessao, folego: isNaN(folSessao) ? null : folSessao,
     cansaco: treinoVal('r-cansaco')||null, dor: treinoVal('r-dor')||null, dor_local: treinoVal('r-dor-local')||null,
     motivacao: treinoVal('r-motivacao')||null, peso_antes: treinoVal('r-peso-antes')||null, peso_depois: treinoVal('r-peso-depois')||null,
     obs: treinoVal('r-obs')||null
@@ -2745,6 +2898,10 @@ async function salvarTreinoRegistro(){
     var chkGrad = document.getElementById('r-conta-graduacao');
     body.conta_graduacao = chkGrad ? chkGrad.checked : true;
     body.tecnicas_certo = treinoVal('r-tecnicas-certo')||null; body.tecnicas_errado = treinoVal('r-tecnicas-errado')||null;
+  } else if(tipo==='academia'){
+    body.grupos = treinoColetaGrupos(); body.exercicios = treinoColetaExercicios();
+  } else if(tipo==='mobilidade'){
+    body.grupos = treinoColetaGrupos();
   } else {
     body.tempo = treinoVal('r-tempo')||null; body.posicao = treinoVal('r-posicao')||null;
     body.gols = treinoVal('r-gols')||null; body.assist = treinoVal('r-assist')||null;
@@ -2754,7 +2911,8 @@ async function salvarTreinoRegistro(){
   }
   try{
     var data = await dbFetch(TREINO_SESSAO_API, {method:'POST', body:JSON.stringify(body)});
-    if(data && data[0]) treinoSessoes.unshift(data[0]);
+    if(data && data[0]){ treinoSessoes.unshift(data[0]); treinoSessoes.sort(function(a,b){ return a.data<b.data?1:a.data>b.data?-1:0; }); }
+    if(window.miaAtleta && miaAtleta.invalidar) miaAtleta.invalidar();
     document.getElementById('r-resultado').innerHTML = '<div class="treino-sugestao">Registro salvo.</div>';
     renderTreinoHistorico();
   }catch(e){
@@ -2772,7 +2930,7 @@ function renderTreinoHistorico(){
     items.map(function(it){
       return '<div class="treino-list-item" style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">' +
         '<div><span class="treino-tag">'+it.tipo+'</span> '+fmtDateTreino(it.data)+
-        ' — cansaço '+(it.cansaco||'—')+', dor '+(it.dor||0)+(it.dor_local?' ('+it.dor_local+')':'') +
+        (it.duracao_min?' — '+it.duracao_min+' min':'')+' — cansaço '+(it.cansaco||'—')+', dor '+(it.dor||0)+(it.dor_local?' ('+it.dor_local+')':'') +
         '<div class="meta">'+(it.obs||'')+'</div></div>' +
         '<button class="treino-delete-btn" onclick="excluirTreinoSessao('+it.id+')" title="Excluir registro">✕</button>' +
         '</div>';
@@ -2784,6 +2942,7 @@ async function excluirTreinoSessao(id){
   try{
     await dbFetch(TREINO_SESSAO_API+'?id=eq.'+id, {method:'DELETE'});
     treinoSessoes = treinoSessoes.filter(function(s){return s.id!==id;});
+    if(window.miaAtleta && miaAtleta.invalidar) miaAtleta.invalidar();
     renderTreinoHistorico();
     renderTreinoPainelCard();
     showToast('Registro excluído','');
@@ -3333,7 +3492,7 @@ function renderFocoPessoal(){
 
   // gráfico de barras dia a dia (seg-dom), maior cansaço registrado no dia + ícone do esporte
   var diasSemana = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
-  var ICONES_ESPORTE = {jiujitsu:'🥋', futsal:'⚽', futebol:'⚽', academia:'🏋'};
+  var ICONES_ESPORTE = {jiujitsu:'🥋', futsal:'⚽', futebol:'⚽', academia:'🏋', mobilidade:'🧘'};
   var barrasHTML = '';
   for(var di=0; di<7; di++){
     var diaData = new Date(segunda); diaData.setDate(segunda.getDate()+di);
@@ -4330,7 +4489,7 @@ document.addEventListener('keydown',function(e){
   var D=null, carregando=false, erro=null;
   var st={periodo:'90', mod:'todas', grupo:null, vis:'3d', aviso3d:''};
   try{if(localStorage.getItem('mia_atleta_vis')==='2d')st.vis='2d';}catch(e){}
-  var MODS={jiujitsu:{n:'Jiu-Jitsu',c:'#4fe39a'},futsal:{n:'Futsal',c:'#3ecbf0'},futebol:{n:'Futebol (SERVA)',c:'#8fa9ff'},academia:{n:'Academia',c:'#ffb347'}};
+  var MODS={jiujitsu:{n:'Jiu-Jitsu',c:'#4fe39a'},futsal:{n:'Futsal',c:'#3ecbf0'},futebol:{n:'Futebol (SERVA)',c:'#8fa9ff'},academia:{n:'Academia',c:'#ffb347'},mobilidade:{n:'Mobilidade',c:'#c7a6ff'}};
   /* rotina fixa que o app já usa na aba Foco (domingo=0) */
   var ROTINA={0:'futebol',1:'futsal',2:'jiujitsu',4:'jiujitsu'};
   var META_PESO=78;
@@ -4358,11 +4517,12 @@ document.addEventListener('keydown',function(e){
     if(carregando)return; carregando=true; erro=null;
     try{
       var r=await Promise.all([
-        dbFetch(TREINO_SESSAO_API+'?select=id,tipo,data,tempo,cansaco,dor,dor_local,motivacao&order=data.asc'),
+        dbFetch(TREINO_SESSAO_API+'?select=id,tipo,data,tempo,duracao_min,folego,grupos,exercicios,cansaco,dor,dor_local,motivacao&order=data.asc'),
         dbFetch(TREINO_CHECKIN_API+'?select=id,data,esporte,energia,sono,dor_joelho,dor_braco,cansaco&order=data.asc'),
-        dbFetch(TREINO_PESO_API+'?select=id,data,valor,momento&order=data.asc')
+        dbFetch(TREINO_PESO_API+'?select=id,data,valor,momento&order=data.asc'),
+        dbFetch(SUPABASE_URL+'/rest/v1/treino_testes?select=id,data,tipo,valor,unidade&order=data.asc').catch(function(){return null;})
       ]);
-      D={sess:(r[0]||[]).filter(function(s){return s&&s.data;}),chk:(r[1]||[]).filter(function(c){return c&&c.data;}),pes:(r[2]||[]).filter(function(p){return p&&p.data&&num(p.valor)!==null;})};
+      D={sess:(r[0]||[]).filter(function(s){return s&&s.data;}),chk:(r[1]||[]).filter(function(c){return c&&c.data;}),pes:(r[2]||[]).filter(function(p){return p&&p.data&&num(p.valor)!==null;}),tes:(r[3]||[]).filter(function(t){return t&&t.data&&num(t.valor)!==null;}),tesOk:r[3]!==null};
     }catch(e){erro=e;D=null;}
     carregando=false;
   }
@@ -4387,7 +4547,8 @@ document.addEventListener('keydown',function(e){
       var d=diasDesde(s.data); if(d<0)return;
       if(d<=14&&s.dor_local){var t=String(s.dor_local).toLowerCase();DOR_MAPA.forEach(function(m){if(m[0].test(t)&&g[m[1]].dor.indexOf(s)<0)g[m[1]].dor.push(s);});}
       var c=CARGA[s.tipo];
-      if(!c){if(d<=7)semMapa++;return;}
+      if(!c&&s.tipo==='academia'&&s.grupos){c={};String(s.grupos).split(',').forEach(function(k){k=k.trim();if(GRUPOS[k])c[k]=0.8;});if(!Object.keys(c).length)c=null;}
+      if(!c){if(d<=7&&s.tipo==='academia')semMapa++;return;}
       var cans=num(s.cansaco);
       var inten=cans===null?0.6:Math.max(0.2,Math.min(1,cans/10));
       Object.keys(c).forEach(function(k){
@@ -4499,7 +4660,7 @@ document.addEventListener('keydown',function(e){
         '<p class="at-dica">Arraste para girar · pinça ou + e − para zoom · toque num músculo</p>'+(st.aviso3d?'<p class="at-note velho" style="text-align:center">'+st.aviso3d+'</p>':'')+
         '<div class="at-leg"><span class="n0">Recuperado</span><span class="n1">Moderado</span><span class="n2">Fadigado (listrado)</span><span class="dr">contorno ou ponto branco = dor relatada</span></div></div>'+
       '<div class="at-side">'+det+'<div class="at-list">'+ordem.map(function(k){var q=F.g[k];return '<button type="button" class="at-li n'+q.nivel+(st.grupo===k?' sel':'')+'" data-g="'+k+'"><span>'+GRUPOS[k]+(q.dor.length?' · dor':'')+'</span><i><b style="width:'+Math.round(q.v*100)+'%"></b></i><em>'+NIV[q.nivel]+'</em></button>';}).join('')+'</div></div></div>'+
-      '<p class="at-note">Como é calculado: cada sessão dos últimos 7 dias pesa nos grupos da modalidade, multiplicada pelo cansaço que você registrou (0–10) e reduzida conforme os dias passam. Sem cansaço registrado, assume esforço médio. '+(F.semMapa?F.semMapa+' sessão(ões) de academia ficaram fora: o registro não diz o grupo treinado. ':'Academia e mobilidade não entram: o registro não diz o grupo treinado. ')+'Não é diagnóstico.</p></div>';
+      '<p class="at-note">Como é calculado: cada sessão dos últimos 7 dias pesa nos grupos da modalidade, multiplicada pelo cansaço que você registrou (0–10) e reduzida conforme os dias passam. Sem cansaço registrado, assume esforço médio. '+'Academia entra quando você marca os grupos treinados no registro'+(F.semMapa?' ('+F.semMapa+' sessão(ões) recente(s) sem grupos ficaram fora)':'')+'; mobilidade não soma fadiga. '+'Não é diagnóstico.</p></div>';
 
     /* 4 · volume e consistência */
     var SP=sessPeriodo(), ini=inicioPeriodo();
@@ -4509,7 +4670,7 @@ document.addEventListener('keydown',function(e){
     if(!SP.length){
       vol='<div class="at-card at-vazio"><p>Nenhuma sessão '+(st.mod==='todas'?'':'de '+esc(MODS[st.mod].n)+' ')+'em '+rotuloPeriodo()+'.</p></div>';
     }else{
-      var comTempo=SP.filter(function(s){return num(s.tempo)!==null;}).length;
+      var comDur=SP.filter(function(s){return num(s.duracao_min)!==null;}),comTempo=comDur.length,minTot=comDur.reduce(function(a,s){return a+num(s.duracao_min);},0);
       var dias={};SP.forEach(function(s){(dias[s.data]=dias[s.data]||[]).push(s);});
       var nDias=Object.keys(dias).length, semanasP=Math.max(1,Math.round(((h-segunda(ini))/864e5+1)/7));
       /* barras por semana */
@@ -4541,7 +4702,8 @@ document.addEventListener('keydown',function(e){
           if(r===0&&d.getDate()<=7)mes+='<text x="'+(ci*13)+'" y="9">'+['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'][d.getMonth()]+'</text>';}}
       vol='<div class="at-grid at-kpis">'+
           '<div class="at-card"><small>SESSÕES</small><div class="at-big">'+SP.length+'</div><p class="at-note">'+nDias+' dias treinados · '+(SP.length/semanasP).toFixed(1).replace('.',',')+' por semana</p></div>'+
-          '<div class="at-card"><small>HORAS E DURAÇÃO MÉDIA</small><div class="at-big vazio">sem dados</div><p class="at-note">Duração registrada em '+comTempo+' de '+SP.length+' sessões. Não dá para somar horas sem inventar.</p></div>'+
+          (comTempo?'<div class="at-card"><small>HORAS E DURAÇÃO MÉDIA</small><div class="at-big">'+(minTot/60).toFixed(1).replace('.',',')+'<em>h registradas</em></div><p class="at-note">Média de '+Math.round(minTot/comTempo)+' min por sessão. Duração registrada em '+comTempo+' de '+SP.length+' sessões'+(comTempo<SP.length?': o total real é maior.':'.')+'</p></div>'
+            :'<div class="at-card"><small>HORAS E DURAÇÃO MÉDIA</small><div class="at-big vazio">sem dados</div><p class="at-note">Nenhuma das '+SP.length+' sessões tem duração. O campo "Duração total" do registro preenche isto.</p></div>')+
           '<div class="at-card"><small>SEQUÊNCIA</small><div class="at-big">'+atual+'<em>'+(atual===1?'semana':'semanas')+'</em></div><p class="at-note">Semanas seguidas com treino. Maior sequência: '+maior+'.</p></div>'+
           '<div class="at-card"><small>PLANEJADO × REALIZADO</small><div class="at-big">'+semOk+'<em>de '+porSem.length+' sem.</em></div><p class="at-note">Semanas com '+planSem+' ou mais sessões (rotina do app)'+(st.mod!=='todas'?', contando só '+esc(MODS[st.mod].n):'')+'.</p></div>'+
         '</div>'+
@@ -4562,7 +4724,7 @@ document.addEventListener('keydown',function(e){
       var cs=l.map(function(s){return num(s.cansaco);}).filter(function(v){return v!==null;}), cm=cs.length?(cs.reduce(function(x,y){return x+y;},0)/cs.length):null;
       return '<div class="at-card"><small style="color:'+MODS[k].c+'">'+esc(MODS[k].n.toUpperCase())+'</small><div class="at-big">'+l.length+'<em>'+(l.length===1?'sessão':'sessões')+'</em></div>'+
         '<div class="at-rows"><div><span>Frequência</span><b>'+(l.length/semP).toFixed(1).replace('.',',')+' por semana</b></div>'+
-        '<div><span>Duração média</span><b class="at-sd">sem dados</b></div>'+
+        '<div><span>Duração média</span><b>'+(function(){var dd=l.map(function(s){return num(s.duracao_min);}).filter(function(v){return v!==null;});return dd.length?Math.round(dd.reduce(function(x,y){return x+y;},0)/dd.length)+' min ('+dd.length+' de '+l.length+')':'<span class="at-sd">sem dados</span>';})()+'</b></div>'+
         '<div><span>Cansaço médio</span><b>'+(cm===null?'<span class="at-sd">sem dados</span>':cm.toFixed(1).replace('.',',')+'/10 ('+cs.length+' de '+l.length+')')+'</b></div>'+
         '<div><span>Última sessão</span><b>'+fmt(ult.data)+' · '+ha(diasDesde(ult.data))+'</b></div>'+
         '<div><span>Tendência</span><b class="at-t '+tend[0]+'">'+tend[1]+' '+tend[0]+'</b></div></div>'+
@@ -4606,23 +4768,47 @@ document.addEventListener('keydown',function(e){
     else if(!ultP||diasDesde(ultP.data)>14)rec='Pese-se esta semana, de manhã e em jejum, para a linha do peso voltar a valer.';
     else if(fad.length)rec='Dê folga ou só mobilidade para '+GRUPOS[fad[0]].toLowerCase()+' antes da próxima sessão forte.';
     else if(a28-u28>=3)rec='Retome a rotina: garanta as '+planSem+' sessões desta semana antes de pensar em intensidade.';
-    else rec='Mantenha a rotina desta semana e registre a duração das sessões, que hoje é o dado que mais falta.';
+    else rec='Mantenha a rotina desta semana e preencha duração e fôlego em cada registro: são os dados que mais faltam.';
     var pAtual=ultP?num(ultP.valor):null;
     out+='<div class="at-sec"><h3 class="at-h">Rumo a 2027<em>sem data definida, então sem contagem regressiva</em></h3>'+
       '<div class="at-obj"><small>OBJETIVO</small><p>Chegar a <b>'+META_PESO+' kg</b> sem perder força e qualidade, e melhorar o físico, o fôlego e o desempenho no futebol e no jiu-jitsu.</p></div>'+
       '<div class="at-grid">'+
         '<div class="at-card"><small>PESO</small>'+(pAtual===null?'<div class="at-big vazio">sem dados</div>':'<div class="at-big">'+(pAtual<=META_PESO?'0':(pAtual-META_PESO).toFixed(1).replace('.',','))+'<em>kg até a meta</em></div><p class="at-note">'+(ritmo===null?'Uma pesagem só: sem ritmo calculável.':'Ritmo no período pesado: '+sinal(ritmo)+' kg por semana.')+'</p>')+'</div>'+
         '<div class="at-card"><small>CONSISTÊNCIA · 28 DIAS</small><div class="at-big">'+(u28/4).toFixed(1).replace('.',',')+'<em>por semana</em></div><p class="at-note">Rotina do app pede '+planSem+'. Antes: '+(a28/4).toFixed(1).replace('.',',')+' por semana.</p></div>'+
-        '<div class="at-card"><small>FÔLEGO</small><div class="at-big vazio">sem dados</div><p class="at-note">Não há registro de cardio nem de teste de fôlego. Sem medir, não dá para dizer se melhorou.</p></div>'+
-        '<div class="at-card"><small>FORÇA</small><div class="at-big vazio">sem dados</div><p class="at-note">A academia não registra cargas. "Sem perder força" hoje não tem como ser verificado.</p></div>'+
+        cardFolego()+cardForca()+
       '</div>'+
       '<div class="at-grid at-two"><div class="at-card"><small>ALERTAS</small>'+(alertas.length?'<ul class="at-ul al">'+alertas.map(function(a){return '<li>'+esc(a)+'</li>';}).join('')+'</ul>':'<p class="at-note">Nenhum alerta com os dados atuais.</p>')+'</div>'+
         '<div class="at-card"><small>O QUE OS NÚMEROS DIZEM</small>'+(ins.length?'<ul class="at-ul">'+ins.map(function(a){return '<li>'+esc(a)+'</li>';}).join('')+'</ul>':'<p class="at-note">Ainda não há dados suficientes.</p>')+
         '<div class="at-rec"><small>PARA ESTA SEMANA</small><p>'+esc(rec)+'</p></div></div></div>'+
       '<p class="at-note">Regras fixas sobre os seus registros, sem IA e sem diagnóstico médico.</p></div>';
-    out+='<p class="at-note at-foot">Somente leitura: este painel não grava, edita nem apaga nada.</p>';
+    out+='<p class="at-note at-foot">Este painel só lê: o registro continua na aba Treino.</p>';
     el.innerHTML=out;
     montar3D(F);
+  }
+
+  function media(a){return a.length?a.reduce(function(x,y){return x+y;},0)/a.length:null;}
+  function fmtTeste(t){var v=num(t.valor);if(t.unidade==='s')return Math.floor(v/60)+'min '+String(Math.round(v%60)).padStart(2,'0')+'s';return String(v).replace('.',',')+(t.unidade?' '+esc(t.unidade):'');}
+  function cardFolego(){
+    var f1=D.sess.filter(function(s){var n=diasDesde(s.data);return n>=0&&n<=27&&num(s.folego)!==null;}).map(function(s){return num(s.folego);}),
+        f0=D.sess.filter(function(s){var n=diasDesde(s.data);return n>=28&&n<=55&&num(s.folego)!==null;}).map(function(s){return num(s.folego);});
+    var porTipo={};D.tes.forEach(function(t){(porTipo[t.tipo]=porTipo[t.tipo]||[]).push(t);});
+    var linhas=Object.keys(porTipo).map(function(k){var l=porTipo[k],u=l[l.length-1],a=l.length>1?l[l.length-2]:null,cmp='';
+      if(a){var d=num(u.valor)-num(a.valor),melhor=u.unidade==='s'?d<0:d>0;cmp=d===0?' · igual ao anterior':' · '+(melhor?'melhor':'pior')+' que o anterior ('+fmtTeste(a)+', '+fmt(a.data)+')';}
+      return '<div><span>'+esc(k)+'</span><b>'+fmtTeste(u)+'</b></div><p class="at-note" style="margin-top:0">'+fmt(u.data)+cmp+'</p>';}).join('');
+    if(!f1.length&&!f0.length&&!D.tes.length)return '<div class="at-card"><small>FÔLEGO</small><div class="at-big vazio">sem dados</div><p class="at-note">Marque o fôlego (1 a 5) ao registrar cada sessão, ou salve um teste de fôlego na aba Treino.</p></div>';
+    return '<div class="at-card"><small>FÔLEGO · PERCEBIDO E TESTES</small>'+(f1.length?'<div class="at-big">'+media(f1).toFixed(1).replace('.',',')+'<em>de 5 em 28 dias</em></div>':'<div class="at-big vazio">sem nota recente</div>')+
+      '<p class="at-note">'+f1.length+' sessões com nota nos últimos 28 dias'+(f0.length?'; antes: '+media(f0).toFixed(1).replace('.',',')+' ('+f0.length+' sessões).':'; sem período anterior para comparar.')+' É percepção, não medição.</p>'+
+      (linhas?'<div class="at-rows">'+linhas+'</div>':'<p class="at-note">Nenhum teste de fôlego salvo.</p>')+'</div>';
+  }
+  function cardForca(){
+    var ex={};D.sess.forEach(function(s){if(s.tipo!=='academia'||!Array.isArray(s.exercicios))return;s.exercicios.forEach(function(e){if(!e||!e.nome||num(e.kg)===null)return;var k=String(e.nome).trim().toLowerCase();(ex[k]=ex[k]||{nome:String(e.nome).trim(),l:[]}).l.push({d:s.data,kg:num(e.kg),reps:num(e.reps),series:num(e.series)});});});
+    var ks=Object.keys(ex).sort(function(a,b){return ex[b].l.length-ex[a].l.length;});
+    if(!ks.length)return '<div class="at-card"><small>FORÇA</small><div class="at-big vazio">sem dados</div><p class="at-note">Registre a academia com exercícios e cargas. Com dois registros do mesmo exercício já dá para comparar.</p></div>';
+    var caiu=0,subiu=0,comp=0;
+    var linhas=ks.slice(0,5).map(function(k){var l=ex[k].l,u=l[l.length-1],p=l[0],d=u.kg-p.kg;if(l.length>1){comp++;if(d<0)caiu++;else if(d>0)subiu++;}
+      return '<div><span>'+esc(ex[k].nome)+'</span><b>'+String(u.kg).replace('.',',')+' kg'+(u.reps?' × '+u.reps:'')+'</b></div><p class="at-note" style="margin-top:0">'+(l.length>1?sinal(d)+' kg desde '+fmt(p.d)+' ('+l.length+' registros)':'1 registro em '+fmt(u.d)+': ainda sem comparação')+'</p>';}).join('');
+    return '<div class="at-card"><small>FORÇA · CARGAS DE REFERÊNCIA</small><div class="at-big">'+(comp?subiu+'↑ '+caiu+'↓':'—')+'<em>'+(comp?'de '+comp+' exercícios':'sem comparação ainda')+'</em></div><div class="at-rows">'+linhas+'</div>'+
+      '<p class="at-note">Compara a carga do primeiro e do último registro de cada exercício. Repetições diferentes mudam a leitura.</p></div>';
   }
   function sinal(n){return (n>0?'+':n<0?'−':'')+Math.abs(n).toFixed(1).replace('.',',');}
 
@@ -4705,7 +4891,7 @@ document.addEventListener('keydown',function(e){
     else if(m){st.mod=m.getAttribute('data-mod');var y3=window.scrollY;render();window.scrollTo(0,y3);}
   });
 
-  window.miaAtleta={abrir:async function(forcar){if(!D||forcar){D=forcar?null:D;render();await carregar();}render();}};
+  window.miaAtleta={invalidar:function(){D=null;},abrir:async function(forcar){if(!D||forcar){D=forcar?null:D;render();await carregar();}render();}};
 })();
 </script>
 <script>

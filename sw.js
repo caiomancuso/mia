@@ -25,7 +25,7 @@ self.addEventListener('notificationclick', function(event) {
 /* ── App instalável: casca offline ──
    Página: rede primeiro (sempre pega a versão nova), cache só se estiver sem rede.
    Bibliotecas e fontes de CDN: cache primeiro. Supabase e demais APIs: nunca passam pelo cache. */
-var MIA_CACHE = 'mia-shell-v4';
+var MIA_CACHE = 'mia-shell-v5';
 var MIA_SHELL = ['./', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 var MIA_CDN = ['cdnjs.cloudflare.com', 'cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 
