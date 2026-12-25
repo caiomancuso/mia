@@ -708,6 +708,19 @@ body::before{display:none;}
 .at-foot{margin-top:26px;text-align:center;}
 @media (max-width:820px){.at-fad{grid-template-columns:minmax(0,1fr);}.at-bodywrap{max-width:420px;margin:0 auto;width:100%;}.at-big{font-size:46px;}}
 
+.at-vis{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:0 10px 6px;}
+.at-vis .chips{margin:0;gap:4px;}.at-vis .chips button{padding:6px 14px;font-size:12px;}
+.at-ctl{display:none;gap:4px;}
+.at-ctl button{font:700 12px Inter,sans-serif;color:var(--ink);background:rgba(255,255,255,0.07);border:0;border-radius:99px;padding:6px 12px;min-width:32px;cursor:pointer;}
+.at-ctl button:hover{background:rgba(255,255,255,0.14);}
+.at-3d{display:none;}
+.at-cv{display:block;touch-action:pan-y;cursor:grab;outline:none;}
+.at-cv:active{cursor:grabbing;}
+.at-dica{display:none;text-align:center;font-size:11.5px;color:var(--text3);margin-top:2px;}
+.at-bodywrap.on3d .at-3d{display:block;}.at-bodywrap.on3d .at-body{display:none;}
+.at-bodywrap.on3d .at-ctl{display:flex;}.at-bodywrap.on3d .at-dica{display:block;}
+.at-bodywrap.on3d{border-radius:60px 40px 60px 40px;}
+
 /* ── app instalado ── */
 .bar{padding-top:calc(12px + env(safe-area-inset-top));}
 .install-btn{background:linear-gradient(135deg,#59ee9f,#16a34a) !important;color:#03130a !important;font-weight:700;}
@@ -4294,7 +4307,8 @@ document.addEventListener('keydown',function(e){
    Fadiga muscular = ESTIMATIVA (modalidade × cansaço registrado × dias), nunca medição. */
 (function(){
   var D=null, carregando=false, erro=null;
-  var st={periodo:'90', mod:'todas', grupo:null};
+  var st={periodo:'90', mod:'todas', grupo:null, vis:'3d', aviso3d:''};
+  try{if(localStorage.getItem('mia_atleta_vis')==='2d')st.vis='2d';}catch(e){}
   var MODS={jiujitsu:{n:'Jiu-Jitsu',c:'#4fe39a'},futsal:{n:'Futsal',c:'#3ecbf0'},futebol:{n:'Futebol (SERVA)',c:'#8fa9ff'},academia:{n:'Academia',c:'#ffb347'}};
   /* rotina fixa que o app já usa na aba Foco (domingo=0) */
   var ROTINA={0:'futebol',1:'futsal',2:'jiujitsu',4:'jiujitsu'};
@@ -4457,8 +4471,12 @@ document.addEventListener('keydown',function(e){
     }else det='<div class="at-det"><p class="at-note">Toque num grupo muscular, no desenho ou na lista, para ver o detalhe.</p></div>';
     var vir=F.g.virilha, avisoVir=(vir.nivel===2||vir.dor.length)?'<p class="at-alerta"><b>Atenção à virilha:</b> '+(vir.nivel===2?'fadiga estimada alta':'')+(vir.nivel===2&&vir.dor.length?' e ':'')+(vir.dor.length?'dor relatada em '+vir.dor.map(function(s){return fmt(s.data);}).join(', '):'')+'. Região com histórico de lesão.</p>':'';
     out+='<div class="at-sec"><h3 class="at-h">Fadiga muscular<em>estimativa, não é medição</em></h3>'+avisoVir+
-      '<div class="at-fad"><div class="at-bodywrap">'+corpo(F)+
-        '<div class="at-leg"><span class="n0">Recuperado</span><span class="n1">Moderado</span><span class="n2">Fadigado (listrado)</span><span class="dr">contorno = dor relatada</span></div></div>'+
+      '<div class="at-fad"><div class="at-bodywrap" id="at-bodywrap">'+
+        '<div class="at-vis"><span class="chips"><button type="button" aria-pressed="'+(st.vis==='3d')+'" data-vis="3d">3D</button><button type="button" aria-pressed="'+(st.vis==='2d')+'" data-vis="2d">2D</button></span>'+
+          '<span class="at-ctl"><button type="button" data-3d="frente">Frente</button><button type="button" data-3d="costas">Costas</button><button type="button" data-3d="menos" aria-label="Afastar">−</button><button type="button" data-3d="mais" aria-label="Aproximar">+</button></span></div>'+
+        '<div class="at-3d" id="at-3d"></div>'+corpo(F)+
+        '<p class="at-dica">Arraste para girar · pinça ou + e − para zoom · toque num músculo</p>'+(st.aviso3d?'<p class="at-note velho" style="text-align:center">'+st.aviso3d+'</p>':'')+
+        '<div class="at-leg"><span class="n0">Recuperado</span><span class="n1">Moderado</span><span class="n2">Fadigado (listrado)</span><span class="dr">contorno ou ponto branco = dor relatada</span></div></div>'+
       '<div class="at-side">'+det+'<div class="at-list">'+ordem.map(function(k){var q=F.g[k];return '<button type="button" class="at-li n'+q.nivel+(st.grupo===k?' sel':'')+'" data-g="'+k+'"><span>'+GRUPOS[k]+(q.dor.length?' · dor':'')+'</span><i><b style="width:'+Math.round(q.v*100)+'%"></b></i><em>'+NIV[q.nivel]+'</em></button>';}).join('')+'</div></div></div>'+
       '<p class="at-note">Como é calculado: cada sessão dos últimos 7 dias pesa nos grupos da modalidade, multiplicada pelo cansaço que você registrou (0–10) e reduzida conforme os dias passam. Sem cansaço registrado, assume esforço médio. '+(F.semMapa?F.semMapa+' sessão(ões) de academia ficaram fora: o registro não diz o grupo treinado. ':'Academia e mobilidade não entram: o registro não diz o grupo treinado. ')+'Não é diagnóstico.</p></div>';
 
@@ -4512,15 +4530,87 @@ document.addEventListener('keydown',function(e){
         '<div class="at-card at-wide"><small>CALENDÁRIO DE TREINOS</small><div class="at-scroll"><svg class="at-heat" viewBox="0 0 '+(cols*13)+' 106" style="width:'+(cols*13*1.5)+'px;max-width:none">'+mes+cel+'</svg></div><p class="at-note">Cor = modalidade da sessão do dia. Passe o dedo ou o mouse para ver a data.</p></div>';
     }
     out+='<div class="at-sec"><h3 class="at-h">Volume e consistência<em>'+esc(rotuloPeriodo())+'</em></h3>'+filtros+vol+'</div>';
-    out+='<p class="at-note at-foot">Somente leitura: este painel não grava, edita nem apaga nada. Próximas fases: corpo 3D, desempenho por modalidade e Rumo a 2027.</p>';
+    out+='<p class="at-note at-foot">Somente leitura: este painel não grava, edita nem apaga nada. Próxima fase: desempenho por modalidade e Rumo a 2027.</p>';
     el.innerHTML=out;
+    montar3D(F);
   }
   function sinal(n){return (n>0?'+':n<0?'−':'')+Math.abs(n).toFixed(1).replace('.',',');}
+
+
+  /* ── corpo 3D (boneco estilizado, montado em código; nada é baixado além do Three.js que a Home já usa) ── */
+  var G3=null, pedindoThree=false;
+  var MUSC=[ /* grupo, x, y, z, sx, sy, sz, espelha */
+    ['pescoco',0,1.72,-.1,.26,.13,.12,0],['pescoco',0,1.74,.06,.1,.1,.08,0],['ombros',.5,1.55,0,.15,.14,.16,1],['peito',.19,1.38,.19,.19,.15,.08,1],
+    ['costas',.2,1.2,-.2,.2,.3,.07,1],['biceps',.58,1.18,.07,.085,.22,.07,1],['triceps',.58,1.16,-.07,.085,.23,.07,1],['antebraco',.68,.56,0,.095,.26,.095,1],
+    ['core',0,.95,.2,.24,.3,.07,0],['lombar',0,.78,-.2,.24,.15,.07,0],['quadril',.25,.5,.16,.13,.11,.08,1],['gluteos',.19,.38,-.19,.18,.17,.09,1],
+    ['virilha',.09,.02,.08,.07,.2,.09,1],['quadriceps',.23,-.3,.11,.13,.4,.1,1],['posterior',.2,-.3,-.12,.14,.38,.09,1],['panturrilha',.2,-1.15,-.08,.11,.32,.09,1]];
+  var BASE=[[0,2.02,0,.19,.23,.2,0],[0,1.78,0,.09,.12,.09,0],[0,1.15,0,.42,.62,.23,0],[0,.42,0,.37,.26,.21,0],[.58,1.15,0,.1,.3,.1,1],[.68,.55,0,.085,.3,.085,1],[.72,.15,0,.07,.11,.05,1],
+    [.2,-.3,0,.17,.46,.17,1],[.2,-1.25,0,.115,.42,.115,1],[.2,-1.72,.08,.1,.06,.18,1]];
+  function temGL(){try{var c=document.createElement('canvas');return !!(window.WebGLRenderingContext&&(c.getContext('webgl')||c.getContext('experimental-webgl')));}catch(e){return false;}}
+  function cair2D(msg){st.vis='2d';st.aviso3d=msg;if(G3&&G3.cv&&G3.cv.parentNode)G3.cv.parentNode.removeChild(G3.cv);var w=document.getElementById('at-bodywrap');if(w)w.classList.remove('on3d');}
+  function criar3D(){
+    var T=window.THREE;
+    var r=new T.WebGLRenderer({antialias:true,alpha:true,powerPreference:'low-power'});
+    r.setPixelRatio(Math.min(window.devicePixelRatio||1,2));r.setClearColor(0,0);
+    var cv=r.domElement;cv.className='at-cv';cv.setAttribute('role','img');cv.setAttribute('aria-label','Corpo 3D com fadiga muscular estimada. A lista ao lado traz os mesmos dados em texto.');
+    var scene=new T.Scene(),cam=new T.PerspectiveCamera(32,1,0.1,50),fig=new T.Group();scene.add(fig);
+    scene.add(new T.AmbientLight(0xffffff,0.5));var l1=new T.DirectionalLight(0xffffff,0.62);l1.position.set(2,4,6);scene.add(l1);var l2=new T.DirectionalLight(0x9fe9ff,0.5);l2.position.set(-3,1,-5);scene.add(l2);
+    var geo=new T.SphereGeometry(1,28,20),matBase=new T.MeshStandardMaterial({color:0x22323b,roughness:.85});
+    function ell(a,mat,g){var xs=a[a.length-1]?[-1,1]:[1],out=[];xs.forEach(function(sg){var m=new T.Mesh(geo,mat?mat:new T.MeshStandardMaterial({roughness:.55}));var o=g?1:0;m.position.set(a[o]*sg,a[o+1],a[o+2]);m.scale.set(a[o+3],a[o+4],a[o+5]);if(g)m.userData.g=g;fig.add(m);out.push(m);});return out;}
+    BASE.forEach(function(b){ell(b,matBase,null);});
+    var meshes=[];MUSC.forEach(function(m){meshes=meshes.concat(ell(m,null,m[0]));});
+    /* listras para "fadigado": diferencia por padrão, não só por cor */
+    var c=document.createElement('canvas');c.width=c.height=32;var x=c.getContext('2d');x.fillStyle='#ff5d6c';x.fillRect(0,0,32,32);x.strokeStyle='#ffe3e6';x.lineWidth=6;for(var i=-32;i<64;i+=16){x.beginPath();x.moveTo(i,32);x.lineTo(i+32,0);x.stroke();}
+    var tex=new T.CanvasTexture(c);tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.repeat.set(4,3);
+    var dots=new T.Group();fig.add(dots);
+    G3={T:T,r:r,cv:cv,scene:scene,cam:cam,fig:fig,meshes:meshes,tex:tex,dots:dots,dotGeo:new T.SphereGeometry(.035,12,10),dotMat:new T.MeshBasicMaterial({color:0xffffff}),ry:-0.45,rx:0.05,zoom:7.6,foco:0.2,pt:{},ray:new T.Raycaster()};
+    function xy(e){return {x:e.clientX,y:e.clientY};}
+    cv.addEventListener('pointerdown',function(e){G3.pt[e.pointerId]=xy(e);G3.ini={x:e.clientX,y:e.clientY,t:Date.now(),mv:0};var ids=Object.keys(G3.pt);if(ids.length===2)G3.pin=dist();try{cv.setPointerCapture(e.pointerId);}catch(_){}} );
+    cv.addEventListener('pointermove',function(e){var p=G3.pt[e.pointerId];if(!p)return;var dx=e.clientX-p.x,dy=e.clientY-p.y;G3.pt[e.pointerId]=xy(e);var ids=Object.keys(G3.pt);
+      if(ids.length===2){var d=dist();if(G3.pin){G3.zoom=Math.max(3.6,Math.min(9,G3.zoom*G3.pin/d));}G3.pin=d;if(G3.ini)G3.ini.mv=99;}
+      else{G3.ry+=dx*0.012;if(e.pointerType==='mouse')G3.rx=Math.max(-0.6,Math.min(0.6,G3.rx+dy*0.006));if(G3.ini)G3.ini.mv+=Math.abs(dx)+Math.abs(dy);}
+      desenhar();});
+    function fim(e){var era=G3.pt[e.pointerId];delete G3.pt[e.pointerId];G3.pin=null;
+      if(e.type==='pointerup'&&era&&G3.ini&&G3.ini.mv<8&&Date.now()-G3.ini.t<500){var b=cv.getBoundingClientRect(),v=new T.Vector2(((e.clientX-b.left)/b.width)*2-1,-((e.clientY-b.top)/b.height)*2+1);G3.ray.setFromCamera(v,cam);
+        var hit=G3.ray.intersectObjects(fig.children,false)[0];var g=hit&&hit.object.userData.g;
+        if(g){st.grupo=st.grupo===g?null:g;var y=window.scrollY;render();window.scrollTo(0,y);}}}
+    cv.addEventListener('pointerup',fim);cv.addEventListener('pointercancel',fim);
+    function dist(){var k=Object.keys(G3.pt),a=G3.pt[k[0]],b=G3.pt[k[1]];return Math.hypot(a.x-b.x,a.y-b.y)||1;}
+    cv.addEventListener('wheel',function(e){if(!e.ctrlKey&&!e.metaKey)return;e.preventDefault();G3.zoom=Math.max(3.6,Math.min(9,G3.zoom*(e.deltaY>0?1.08:0.92)));desenhar();},{passive:false});
+    cv.addEventListener('dblclick',function(){G3.ry=-0.45;G3.rx=0.05;G3.zoom=7.6;desenhar();});
+    cv.addEventListener('webglcontextlost',function(e){e.preventDefault();cair2D('O 3D parou neste aparelho; mostrando o corpo em 2D.');render();});
+    window.addEventListener('resize',function(){if(G3&&G3.cv.parentNode){medir();desenhar();}});
+  }
+  function medir(){var h=G3.cv.parentNode;if(!h)return;var w=h.clientWidth||320,hh=Math.round(Math.min(520,Math.max(360,w*1.18)));G3.r.setSize(w,hh,false);G3.cv.style.width='100%';G3.cv.style.height=hh+'px';G3.cam.aspect=w/hh;G3.cam.updateProjectionMatrix();}
+  function desenhar(){if(!G3)return;var alvo=0.2;if(st.grupo&&G3.zoom<6.4){for(var i=0;i<MUSC.length;i++)if(MUSC[i][0]===st.grupo){alvo=MUSC[i][2];break;}}
+    G3.foco=alvo;G3.fig.rotation.set(G3.rx,G3.ry,0);G3.cam.position.set(0,G3.foco,G3.zoom);G3.cam.lookAt(0,G3.foco,0);G3.r.render(G3.scene,G3.cam);}
+  function pintar(F){var T=G3.T,COR=[0x2f6f73,0xffb347,0xffffff];
+    while(G3.dots.children.length)G3.dots.remove(G3.dots.children[0]);
+    G3.meshes.forEach(function(m){var q=F.g[m.userData.g],sel=st.grupo===m.userData.g,mt=m.material;
+      mt.color.setHex(COR[q.nivel]);mt.map=q.nivel===2?G3.tex:null;mt.emissive.setHex(sel?0x2e2e2e:0x000000);mt.needsUpdate=true;
+      var k=sel?1.12:1;m.scale.set(m.userData.s0?m.userData.s0.x*k:(m.userData.s0=m.scale.clone()).x*k,m.userData.s0.y*k,m.userData.s0.z*k);
+      if(q.dor.length){var d=new T.Mesh(G3.dotGeo,G3.dotMat);var z=m.position.z>=0?1:-1;d.position.set(m.position.x,m.position.y+m.userData.s0.y*0.5,m.position.z+z*(m.userData.s0.z+0.05));G3.dots.add(d);}
+    });}
+  function montar3D(F){
+    var wrap=document.getElementById('at-bodywrap'),host=document.getElementById('at-3d');if(!wrap||!host)return;
+    if(st.vis!=='3d')return;
+    if(!temGL()){cair2D('Este aparelho não tem WebGL; mostrando o corpo em 2D.');render();return;}
+    if(!window.THREE){ /* carrega só quando a aba Atleta pede */
+      if(!pedindoThree){pedindoThree=true;var sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
+        sc.onload=function(){pedindoThree=false;if(document.getElementById('at-3d'))render();};
+        sc.onerror=function(){pedindoThree=false;cair2D('Não consegui carregar o 3D (sem rede); mostrando o corpo em 2D.');render();};document.head.appendChild(sc);}
+      return;}
+    try{if(!G3)criar3D();host.appendChild(G3.cv);wrap.classList.add('on3d');medir();pintar(F);desenhar();}
+    catch(e){G3=null;cair2D('O 3D falhou neste aparelho; mostrando o corpo em 2D.');render();}
+  }
+  function ctl3D(a){if(!G3)return;if(a==='frente')G3.ry=0;else if(a==='costas')G3.ry=Math.PI;else if(a==='mais')G3.zoom=Math.max(3.6,G3.zoom*0.85);else if(a==='menos')G3.zoom=Math.min(9,G3.zoom*1.18);if(a==='frente'||a==='costas')G3.rx=0.05;desenhar();}
 
   document.addEventListener('click',function(ev){
     var c=document.getElementById('atleta-container'); if(!c||!c.contains(ev.target))return;
     var g=ev.target.closest('[data-g]'),p=ev.target.closest('[data-per]'),m=ev.target.closest('[data-mod]');
     if(g){st.grupo=st.grupo===g.getAttribute('data-g')?null:g.getAttribute('data-g');var y=window.scrollY;render();window.scrollTo(0,y);}
+    else if(ev.target.closest('[data-vis]')){st.vis=ev.target.closest('[data-vis]').getAttribute('data-vis');st.aviso3d='';try{localStorage.setItem('mia_atleta_vis',st.vis);}catch(e){}var y0=window.scrollY;render();window.scrollTo(0,y0);}
+    else if(ev.target.closest('[data-3d]')){ctl3D(ev.target.closest('[data-3d]').getAttribute('data-3d'));}
     else if(p){st.periodo=p.getAttribute('data-per');var y2=window.scrollY;render();window.scrollTo(0,y2);}
     else if(m){st.mod=m.getAttribute('data-mod');var y3=window.scrollY;render();window.scrollTo(0,y3);}
   });
